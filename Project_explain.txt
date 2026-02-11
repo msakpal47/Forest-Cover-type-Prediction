@@ -1,0 +1,90 @@
+Builder
+
+Thought process
+
+Overview
+
+- Goal: Predict forest cover type (1–7) using terrain, hydrology, roads, hillshade, wilderness, and soil indicators.
+- Data: forest_cov_type table in classification.db; metrics persisted to insights.db.
+- Outputs: Saved model and metadata in models/, Streamlit app for EDA and prediction, and a project summary CSV.
+Data
+
+- Source: SQLite database classification.db .
+- Table: forest_cov_type with 581,012 rows and 54 features plus target.
+- Features:
+  - Continuous: Elevation, Aspect, Slope, distances to hydrology/roadways/fire points, hillshade at 9am/noon/3pm.
+  - Binary flags: 4 Wilderness_Area_x, 40 Soil_Type_x.
+- Target: target with integer labels 1–7.
+Exploration
+
+- Notebook: forest_cover_type_prediction.ipynb
+- EDA steps:
+  - Load full table; inspect shape and head.
+  - Plot class distribution to understand imbalance.
+  - Continuous feature scaling and optional PCA to examine explained variance.
+Feature Engineering
+
+- Implemented consistently in both training and app pipeline:
+  - Hydrology_Distance = sqrt(horizontal^2 + vertical^2)
+  - Road_Fire_Distance_Ratio = Horizontal_Distance_To_Roadways / (Horizontal_Distance_To_Fire_Points + 1e-3)
+  - Elevation_Slope_Interaction = Elevation × Slope
+  - Aspect angle normalization: Aspect_sin, Aspect_cos; remove original Aspect after deriving.
+- Rationale: Encodes geometry and orientation; improves separability beyond raw inputs.
+Modeling
+
+- Training script: train_model.py
+- Process:
+  - Load data from classification.db.
+  - Downsample to a representative 50k stratified subset for faster iteration.
+  - Train/test split with stratification.
+  - Pipeline with FeatureEngineer + RandomForestClassifier.
+  - Evaluate with accuracy and macro F1 for class-balanced performance view.
+- Artifacts:
+  - Model: models/model.pkl
+  - Metadata: models/metadata.json
+  - Metrics persisted: insights.db, table model_metrics
+- Current metrics (from last run):
+  - Accuracy ≈ 0.8801
+  - Macro F1 ≈ 0.7986
+  - Sample_n: 50,000
+  - Model: RandomForest
+App
+
+- Streamlit UI: app.py
+- Tabs:
+  - EDA: Shows sample count, feature count, class distribution, and latest metrics loaded from insights.db (fallback to metadata.json).
+  - Predict: Form inputs for core continuous features, wilderness area, and soil type; pipeline computes engineered features and returns predicted cover type.
+- Implementation details:
+  - Defines FeatureEngineer class in the app so joblib can deserialize the pipeline correctly.
+  - Uses caching: model cached as a resource; metadata and dataset cached as data to reduce reload overhead.
+- How to run:
+  - Install: pip install -r requirements.txt
+  - Train: python train_model.py
+  - Launch: python -m streamlit run app.py
+  - Open: http://localhost:8501/
+Deliverables
+
+- Notebook (EDA + modeling): forest_cover_type_prediction.ipynb
+- App: app.py
+- Training script: train_model.py
+- Model artifacts: models/model.pkl , metadata.json
+- Metrics DB: insights.db with model_metrics table
+- Summary CSV: Project_Summary.csv
+Business Benefits
+
+- Automates forest cover classification to reduce manual surveys and speed monitoring.
+- Provides consistent, auditable predictions for ecological research and planning.
+- Supports land-use and conservation decision-making with a simple UI stakeholders can use.
+- Scales to large datasets; pipeline encapsulates preprocessing for reproducible deployment.
+Common Issues And Fixes
+
+- Joblib deserialization error: “Can’t get attribute ‘FeatureEngineer’” happens if the class isn’t defined at load time; fixed by defining FeatureEngineer in app.py before loading model.
+- Performance: Full dataset training can be slow; use downsampling for iteration, then move to full training with increased estimators or gradient boosting when needed.
+- Class imbalance: Track macro F1; consider class weights or sampling strategies for further improvement.
+Recommended Improvements
+
+- Add cross-validation and hyperparameter tuning for RandomForest/XGBoost/LightGBM.
+- Consider full-dataset training with efficient libraries (LightGBM) for higher accuracy.
+- Persist a versioned pipeline (model + schema + preprocessing config) for deployment control.
+- Add a third Streamlit tab for “Summary” showing Project_Summary.csv and latest insights.db entries.
+- Export feature importance and confusion matrix into insights.db for historical analysis.
